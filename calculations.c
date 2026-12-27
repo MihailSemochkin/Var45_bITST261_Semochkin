@@ -1,66 +1,75 @@
-#include "calculations.h"
 #include <math.h>
+#include <stddef.h>
+#include <stdlib.h>
+#include "calculations.h"
 
-double calculate_q(double x) {
-    double q = 0.0;
+#define _CRT_SECURE_NO_DEPRECATE
 
-    if (x < X_BORDER_1) {
-        q = 3 * (x - X_BORDER_1) + 10;
-    }
-    else if (x >= X_BORDER_1 && x <= X_BORDER_2) {
-        q = 2 * sqrt(x - 4.5) + 45;
-    }
-    else {
-        q = (x - X_BORDER_2) * (x - X_BORDER_2) + 55;
-    }
+//Вычисление Q//
+int calc_q(double x, double* q)
+{
+    if (q == NULL || !isfinite(x) || x < X_MIN || x > X_MAX)
+        return -1;
 
-    return q;
+    if (x < X_NORM_MIN)
+        *q = 3.0 * (x - 4.0) + 10.0;
+    else if (x <= X_NORM_MAX)
+    {
+        double t = x - 4.5;
+        if (t < 0.0)
+            return -1;
+        *q = 2.0 * sqrt(t) + 45.0;
+    }
+    else if (x <= X_NORM_MAX)
+        *q = 2.0 * sqrt(x - 4.5) + 45.0;
+    else
+        *q = (x - 9.0) * (x - 9.0) + 55.0;
+
+    return 0;
 }
 
-int check_state(double x, double q) {
-    int status = 0;
+//Определение состояния//
+enum State check_state(double x)
+{
+    if (!isfinite(x) || x < X_MIN || x > X_MAX)
+        return STATE_ERROR;
 
-    if (x < X_MIN || x > X_MAX) {
-        status = 1;
-    }
-    else if (q > UCL_LIMIT) {
-        status = 1;
-    }
+    if (x >= X_NORM_MIN && x <= X_NORM_MAX)
+        return STATE_NORMAL;
 
-    return status;
+    return STATE_DEVIATION;
 }
 
-void sort_array(double arr[], int n) {
-    int i, j;
-    double temp;
-    for (i = 0; i < n - 1; i++) {
-        for (j = 0; j < n - i - 1; j++) {
-            if (arr[j] > arr[j + 1]) {
-                temp = arr[j];
-                arr[j] = arr[j + 1];
-                arr[j + 1] = temp;
-            }
-        }
-    }
+//Проверка превышения контрольной границы UCL//
+enum Signal check_signal(double q)
+{
+    if (!isfinite(q))
+        return SIGNAL_ERROR;
+
+    if (q > UCL)
+        return SIGNAL_ALARM;
+
+    return SIGNAL_NONE;
 }
 
-void calculate_statistics(const double q_array[], int count, double *mean, double *median) {
-    int i;
-    double sum = 0.0;
-    double sorted_q[MAX_MEASUREMENTS];
+//Чтение числа из файла//
+int read_value(FILE* f, double* x)
+{
+    char line[256];
+    char* end;
+    double v;
 
-    for (i = 0; i < count; i++) {
-        sum += q_array[i];
-        sorted_q[i] = q_array[i];
-    }
-    *mean = sum / count;
+    if (f == NULL || x == NULL)
+        return -1;
 
-    sort_array(sorted_q, count);
+    while (fgets(line, sizeof(line), f) != NULL)
+    {
+        v = strtod(line, &end);
+        if (end == line)
+            continue;
+        *x = v;
+        return 1;
+    }
 
-    if (count % 2 == 0) {
-        *median = (sorted_q[count / 2 - 1] + sorted_q[count / 2]) / 2.0;
-    }
-    else {
-        *median = sorted_q[count / 2];
-    }
+    return ferror(f) ? -1 : 0;
 }
